@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: flowershop
+      POSTGRES_USER: flowershop
+      POSTGRES_PASSWORD: flowershop123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - flowershop-network
+
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: flowershop
+      RABBITMQ_DEFAULT_PASS: flowershop123
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - flowershop-network
+
+  # Backend API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "7001:7001"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:7001
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=flowershop;Username=flowershop;Password=flowershop123
+      - RabbitMQ__HostName=rabbitmq
+      - RabbitMQ__Port=5672
+      - RabbitMQ__UserName=flowershop
+      - RabbitMQ__Password=flowershop123
+      - Jwt__Key=your-super-secret-jwt-key-that-is-at-least-32-characters-long
+      - Jwt__Issuer=FlowerShop
+      - Jwt__Audience=FlowerShop
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - flowershop-network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    environment:
+      - REACT_APP_API_URL=http://localhost:7001/api
+    depends_on:
+      - api
+    networks:
+      - flowershop-network
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+
+networks:
+  flowershop-network:
+    driver: bridge
